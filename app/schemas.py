@@ -164,6 +164,16 @@ class ReagentPage(BaseModel):
     pages: int
 
 
+class ReagentBatchCreate(BaseModel):
+    items: list[ReagentCreate] = Field(min_length=1, max_length=500)
+
+
+class ReagentBatchOut(BaseModel):
+    created: int
+    overwritten: int
+    items: list[ReagentOut]
+
+
 class QuantityIn(BaseModel):
     quantity: float = Field(gt=0, allow_inf_nan=False)
     unit: str

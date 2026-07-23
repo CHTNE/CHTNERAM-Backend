@@ -9,6 +9,8 @@ from app.schemas import (
     DuplicateMode,
     MoveIn,
     QuantityIn,
+    ReagentBatchCreate,
+    ReagentBatchOut,
     ReagentCreate,
     ReagentOut,
     ReagentPage,
@@ -39,48 +41,11 @@ def converted_or_400(quantity: float, unit: str, target_unit: str) -> float:
     return converted
 
 
-@router.get("", response_model=ReagentPage)
-def list_reagents(
-    _: CurrentUser,
-    db: DbSession,
-    search: str | None = None,
-    branch: str | None = None,
-    page: int = Query(default=1, ge=1),
-    size: int = Query(default=50, ge=1, le=200),
-) -> ReagentPage:
-    filters = []
-    if branch:
-        filters.append(Reagent.branch == branch)
-    if search and search.strip():
-        keyword = f"%{search.strip()}%"
-        filters.append(or_(Reagent.name.ilike(keyword), Reagent.id.ilike(keyword)))
-
-    total = db.scalar(select(func.count(Reagent.id)).where(*filters)) or 0
-    items = db.scalars(
-        select(Reagent)
-        .where(*filters)
-        .order_by(Reagent.branch, Reagent.name, Reagent.id)
-        .offset((page - 1) * size)
-        .limit(size)
-    ).all()
-    return ReagentPage(
-        items=list(items),
-        total=total,
-        page=page,
-        size=size,
-        pages=max(1, math.ceil(total / size)),
-    )
-
-
-@router.get("/{reagent_id}", response_model=ReagentOut)
-def get_reagent(reagent_id: str, _: CurrentUser, db: DbSession) -> Reagent:
-    return get_reagent_or_404(db, reagent_id)
-
-
-@router.post("", response_model=ReagentOut, status_code=status.HTTP_201_CREATED)
-def create_reagent(payload: ReagentCreate, user: CurrentUser, db: DbSession) -> Reagent:
+def prepare_reagent(
+    payload: ReagentCreate, user: CurrentUser, db: DbSession
+) -> tuple[Reagent, str]:
     if db.get(Branch, payload.branch) is None:
-        raise HTTPException(status_code=404, detail="分社不存在，请先创建分社")
+        raise HTTPException(status_code=404, detail=f"分社「{payload.branch}」不存在，请先创建分社")
     existing = db.scalars(
         select(Reagent).where(
             func.lower(Reagent.name) == payload.name.lower(),
@@ -91,7 +56,7 @@ def create_reagent(payload: ReagentCreate, user: CurrentUser, db: DbSession) -> 
         raise HTTPException(
             status_code=409,
             detail={
-                "message": "同分社已存在同名试剂，请选择新建副本或覆盖",
+                "message": f"「{payload.branch}」已存在同名试剂「{payload.name}」",
                 "matches": [item.id for item in existing],
             },
         )
@@ -129,6 +94,75 @@ def create_reagent(payload: ReagentCreate, user: CurrentUser, db: DbSession) -> 
         action = "reagent.create"
         summary = f"添加「{name}」{format_quantity(payload.remaining, payload.unit)}"
     log_operation(db, user, action, summary, reagent.id)
+    return reagent, action
+
+
+@router.get("", response_model=ReagentPage)
+def list_reagents(
+    _: CurrentUser,
+    db: DbSession,
+    search: str | None = None,
+    branch: str | None = None,
+    page: int = Query(default=1, ge=1),
+    size: int = Query(default=50, ge=1, le=200),
+) -> ReagentPage:
+    filters = []
+    if branch:
+        filters.append(Reagent.branch == branch)
+    if search and search.strip():
+        keyword = f"%{search.strip()}%"
+        filters.append(or_(Reagent.name.ilike(keyword), Reagent.id.ilike(keyword)))
+
+    total = db.scalar(select(func.count(Reagent.id)).where(*filters)) or 0
+    items = db.scalars(
+        select(Reagent)
+        .where(*filters)
+        .order_by(Reagent.branch, Reagent.name, Reagent.id)
+        .offset((page - 1) * size)
+        .limit(size)
+    ).all()
+    return ReagentPage(
+        items=list(items),
+        total=total,
+        page=page,
+        size=size,
+        pages=max(1, math.ceil(total / size)),
+    )
+
+
+@router.post("/batch", response_model=ReagentBatchOut, status_code=status.HTTP_201_CREATED)
+def create_reagents_batch(
+    payload: ReagentBatchCreate, user: CurrentUser, db: DbSession
+) -> ReagentBatchOut:
+    imported: list[Reagent] = []
+    created = 0
+    overwritten = 0
+    for item in payload.items:
+        reagent, action = prepare_reagent(item, user, db)
+        imported.append(reagent)
+        created += action == "reagent.create"
+        overwritten += action == "reagent.overwrite"
+        # Session autoflush is disabled. Flushing here lets later rows detect
+        # duplicates created earlier in the same transaction.
+        db.flush()
+    db.commit()
+    for reagent in {item.id: item for item in imported}.values():
+        db.refresh(reagent)
+    return ReagentBatchOut(
+        created=created,
+        overwritten=overwritten,
+        items=imported,
+    )
+
+
+@router.get("/{reagent_id}", response_model=ReagentOut)
+def get_reagent(reagent_id: str, _: CurrentUser, db: DbSession) -> Reagent:
+    return get_reagent_or_404(db, reagent_id)
+
+
+@router.post("", response_model=ReagentOut, status_code=status.HTTP_201_CREATED)
+def create_reagent(payload: ReagentCreate, user: CurrentUser, db: DbSession) -> Reagent:
+    reagent, _ = prepare_reagent(payload, user, db)
     db.commit()
     db.refresh(reagent)
     return reagent
