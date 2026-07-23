@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.config import Settings, get_settings
 from app.database import Base, build_engine, build_session_factory
 from app.models import User
-from app.routers import admin, auth, branches, reagents, stats
+from app.routers import admin, auth, branches, members, reagents, stats
 from app.security import hash_password, verify_password
 
 
@@ -58,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router, prefix=prefix)
     app.include_router(branches.router, prefix=prefix)
     app.include_router(reagents.router, prefix=prefix)
+    app.include_router(members.router, prefix=prefix)
     app.include_router(admin.router, prefix=prefix)
     app.include_router(stats.router, prefix=prefix)
 
@@ -69,4 +70,3 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 app = create_app()
-
