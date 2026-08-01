@@ -84,6 +84,14 @@ def test_plugin_key_binding_and_audit_actor(tmp_path: Path) -> None:
         assert listing["size"] == 10
         assert listing["total"] == 1
 
+        operations = client.get(
+            f"/api/v1/plugin/reagents/{created.json()['id']}/operations",
+            headers=plugin_headers(),
+        )
+        assert operations.status_code == 200
+        assert operations.json()[0]["action"] == "reagent.create"
+        assert operations.json()[0]["user_name"] == "测试用户"
+
         overview = client.get(
             "/api/v1/stats/overview",
             headers={"Authorization": f"Bearer {admin_token}"},

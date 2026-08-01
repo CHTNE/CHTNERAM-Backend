@@ -1,14 +1,16 @@
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import joinedload
 
 from app.dependencies import DbSession, PluginAccess, PluginQQ, PluginUser
-from app.models import Branch, QQBranchBinding, User
+from app.models import Branch, OperationLog, QQBranchBinding, User
 from app.routers import branches, reagents
 from app.schemas import (
     BranchIn,
     BranchOut,
     MoveIn,
+    OperationOut,
     PluginBindIn,
     PluginDefaultBranchIn,
     PluginIdentityOut,
@@ -121,6 +123,33 @@ def list_plugin_reagents(
 @router.get("/reagents/{reagent_id}", response_model=ReagentOut)
 def get_plugin_reagent(reagent_id: str, access: PluginAccess, db: DbSession) -> ReagentOut:
     return reagents.get_reagent(reagent_id, access, db)
+
+
+@router.get("/reagents/{reagent_id}/operations", response_model=list[OperationOut])
+def list_plugin_reagent_operations(
+    reagent_id: str,
+    _: PluginAccess,
+    db: DbSession,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> list[OperationOut]:
+    logs = db.scalars(
+        select(OperationLog)
+        .where(OperationLog.reagent_id == reagent_id)
+        .options(joinedload(OperationLog.user))
+        .order_by(OperationLog.created_at.desc(), OperationLog.id.desc())
+        .limit(limit)
+    ).all()
+    return [
+        OperationOut(
+            id=log.id,
+            action=log.action,
+            summary=log.summary,
+            reagent_id=log.reagent_id,
+            created_at=log.created_at,
+            user_name=log.user.name if log.user else None,
+        )
+        for log in logs
+    ]
 
 
 @router.post("/reagents", response_model=ReagentOut, status_code=status.HTTP_201_CREATED)
