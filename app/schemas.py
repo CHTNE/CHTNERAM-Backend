@@ -61,6 +61,29 @@ class ProfileUpdate(BaseModel):
         return value.strip() if value and value.strip() else None
 
 
+class PluginBindIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, value: str) -> str:
+        return value.strip()
+
+
+class PluginDefaultBranchIn(BaseModel):
+    branch: str | None = Field(default=None, max_length=120)
+
+    @field_validator("branch")
+    @classmethod
+    def strip_branch(cls, value: str | None) -> str | None:
+        return value.strip() if value and value.strip() else None
+
+
+class PluginIdentityOut(BaseModel):
+    qq: str
+    user: UserOut | None
+
+
 class BranchIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 

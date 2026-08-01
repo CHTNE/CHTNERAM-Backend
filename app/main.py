@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.config import Settings, get_settings
 from app.database import Base, build_engine, build_session_factory
 from app.models import User
-from app.routers import admin, auth, branches, members, reagents, stats
+from app.routers import admin, auth, branches, members, plugin, reagents, stats
 from app.security import hash_password, verify_password
 
 
@@ -61,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(members.router, prefix=prefix)
     app.include_router(admin.router, prefix=prefix)
     app.include_router(stats.router, prefix=prefix)
+    app.include_router(plugin.router, prefix=prefix)
 
     @app.get(f"{prefix}/health", tags=["系统"])
     def health() -> dict[str, str]:

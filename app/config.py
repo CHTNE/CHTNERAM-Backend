@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/chtneram.db"
     secret_key: str = "development-only-secret-change-me"
     admin_password: str = "change-me-before-production"
+    plugin_api_key: str = ""
     access_token_expire_minutes: int = 60 * 24 * 7
     cors_origins: list[str] | str = ["http://localhost:5173"]
 
@@ -26,4 +27,3 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
-

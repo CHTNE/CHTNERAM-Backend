@@ -10,6 +10,7 @@ CHTNERAM（CHTNE Reagent Asset Manager）后端是一个基于 FastAPI 与 SQLit
 - 分社管理与用户默认分社
 - 姓名 + 密码登录，管理员邀请码注册
 - 用户绑定 QQ；迁移旧绑定后，绑定同一 QQ 会自动恢复默认分社
+- AstrBot 专用 API Key 鉴权、QQ 身份映射与插件操作审计
 - 管理员邀请码生成、查看和停用
 - SQLite 持久化、操作审计、OpenAPI 文档
 
@@ -24,7 +25,7 @@ pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 ```
 
-务必在 `.env` 中修改 `SECRET_KEY` 与 `ADMIN_PASSWORD`。管理员固定使用用户名 `admin`，密码读取自 `ADMIN_PASSWORD`；服务启动时会创建管理员，之后修改该环境变量也会同步更新管理员密码。
+务必在 `.env` 中修改 `SECRET_KEY`、`ADMIN_PASSWORD` 与 `PLUGIN_API_KEY`。管理员固定使用用户名 `admin`，密码读取自 `ADMIN_PASSWORD`；服务启动时会创建管理员，之后修改该环境变量也会同步更新管理员密码。`PLUGIN_API_KEY` 留空时，插件 API 会返回 503 并保持禁用。
 
 ```powershell
 python run.py
@@ -47,8 +48,9 @@ API 默认地址为 `http://127.0.0.1:8000/api/v1`，交互文档位于 `http://
 | `POST /api/v1/reagents/{id}/move` | 跨分社调拨 |
 | `GET /api/v1/stats/overview` | 首页统计与最近操作 |
 | `GET/POST /api/v1/admin/invitations` | 管理邀请码（仅管理员） |
+| `/api/v1/plugin/*` | AstrBot 专用接口，使用插件密钥和 QQ 请求头 |
 
-除健康检查、登录和注册外，其余接口使用 `Authorization: Bearer <token>` 鉴权。
+常规接口除健康检查、登录和注册外，均使用 `Authorization: Bearer <token>` 鉴权。`/api/v1/plugin/*` 不使用用户 JWT，而是要求 `X-CHTNERAM-Plugin-Key`；需要识别用户或执行写操作的接口还要求 `X-CHTNERAM-QQ`。写操作只有在该 QQ 已绑定后端用户时才允许执行，操作日志记录该用户姓名。
 
 ## 从 AstrBot 插件迁移
 
@@ -75,4 +77,3 @@ docker compose up --build -d
 ```
 
 生产环境请使用随机长密钥、强管理员密码和 HTTPS，并将 `CORS_ORIGINS` 设置为实际允许访问 API 的来源。
-
